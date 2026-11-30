@@ -1,0 +1,445 @@
+<title>Scholar ID Renamer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+
+<style>
+/* Layout: single-column centered, max 680px */
+:root {
+  --bg: #eef1f8;
+  --surface: #ffffff;
+  --surface2: #f5f7fc;
+  --border: #d4daea;
+  --fg: #111827;
+  --muted: #6b7280;
+  --accent: #4338ca;
+  --accent-lt: #ede9fe;
+  --accent-hover: #3730a3;
+  --ok: #15803d;
+  --ok-bg: #dcfce7;
+  --err: #dc2626;
+  --err-bg: #fee2e2;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c0e1a;
+    --surface: #141828;
+    --surface2: #1a1f35;
+    --border: #262d4a;
+    --fg: #e8eaf6;
+    --muted: #8892bb;
+    --accent: #818cf8;
+    --accent-lt: #1e1b4b;
+    --accent-hover: #a5b4fc;
+    --ok: #4ade80;
+    --ok-bg: #052e16;
+    --err: #f87171;
+    --err-bg: #450a0a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c0e1a;
+  --surface: #141828;
+  --surface2: #1a1f35;
+  --border: #262d4a;
+  --fg: #e8eaf6;
+  --muted: #8892bb;
+  --accent: #818cf8;
+  --accent-lt: #1e1b4b;
+  --accent-hover: #a5b4fc;
+  --ok: #4ade80;
+  --ok-bg: #052e16;
+  --err: #f87171;
+  --err-bg: #450a0a;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 36px;
+}
+
+.wrap {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.header { display: flex; flex-direction: column; gap: 6px; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--accent-lt);
+  padding: 3px 10px 3px 8px;
+  border-radius: 20px;
+  width: fit-content;
+}
+
+h1 {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: clamp(1.5rem, 4vw, 1.9rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.subtitle { color: var(--muted); font-size: 14px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+}
+
+/* Drop zone */
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: 12px;
+  padding: 44px 20px;
+  text-align: center;
+  cursor: pointer;
+  position: relative;
+  transition: border-color 0.15s, background 0.15s;
+}
+.drop-zone:hover, .drop-zone.over { border-color: var(--accent); background: var(--accent-lt); }
+.drop-zone input[type="file"] {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+}
+.dz-icon {
+  width: 52px; height: 52px;
+  background: var(--accent-lt);
+  border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto 16px;
+}
+.dz-icon svg { width: 26px; height: 26px; stroke: var(--accent); }
+.dz-title { font-family: 'Space Grotesk', sans-serif; font-size: 1rem; font-weight: 600; margin-bottom: 4px; }
+.dz-hint { color: var(--muted); font-size: 13px; }
+
+/* Stats */
+.stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.stat {
+  flex: 1; min-width: 80px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.stat-num {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 1.6rem; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1; margin-bottom: 3px;
+}
+.stat-lbl { font-size: 12px; color: var(--muted); }
+.stat.s-ok .stat-num { color: var(--ok); }
+.stat.s-err .stat-num { color: var(--err); }
+
+/* Progress bar */
+.prog-wrap { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; margin-bottom: 20px; }
+.prog-bar { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.25s ease; width: 0%; }
+
+/* File list */
+.list-label {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 10px;
+}
+.file-list {
+  display: flex; flex-direction: column; gap: 5px;
+  max-height: 380px; overflow-y: auto; padding-right: 2px;
+}
+.file-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px;
+  background: var(--surface2);
+  border-radius: 8px;
+  font-size: 13px;
+  animation: slideIn 0.18s ease;
+}
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(3px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.dot {
+  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+}
+.row-ok .dot   { background: var(--ok); }
+.row-err .dot  { background: var(--err); }
+.row-spin .dot { background: var(--accent); animation: blink 0.9s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.25} }
+
+.row-old {
+  flex: 1; min-width: 0;
+  color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.row-arr { color: var(--border); font-size: 11px; flex-shrink: 0; }
+.row-new {
+  flex-shrink: 0; font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  max-width: 180px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.row-ok .row-new  { color: var(--ok); }
+.row-err .row-new { color: var(--err); }
+
+/* Button */
+.dl-wrap { display: flex; }
+.btn-dl {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 13px 28px;
+  background: var(--accent); color: #fff;
+  border: none; border-radius: 11px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 15px; font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+.btn-dl:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-dl:active { transform: scale(0.98); }
+.btn-dl:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-dl svg { width: 18px; height: 18px; }
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<div class="wrap">
+
+  <div class="header">
+    <div class="badge">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+        <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+      </svg>
+      Wisdom World School · Kurukshetra
+    </div>
+    <h1>Scholar ID Renamer</h1>
+    <p class="subtitle">Upload a ZIP of report card PDFs — download a ZIP with every file renamed to its scholar number.</p>
+  </div>
+
+  <div class="card">
+    <div class="drop-zone" id="dropZone">
+      <input type="file" accept=".zip" id="fileInput">
+      <div class="dz-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <div class="dz-title">Drop your ZIP here</div>
+      <p class="dz-hint">or click to browse &nbsp;·&nbsp; folder structure is preserved</p>
+    </div>
+  </div>
+
+  <div id="progCard" class="card" hidden>
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-num" id="statTotal">0</div>
+        <div class="stat-lbl">Total PDFs</div>
+      </div>
+      <div class="stat s-ok">
+        <div class="stat-num" id="statOk">0</div>
+        <div class="stat-lbl">Renamed</div>
+      </div>
+      <div class="stat s-err">
+        <div class="stat-num" id="statErr">0</div>
+        <div class="stat-lbl">Skipped</div>
+      </div>
+    </div>
+
+    <div class="prog-wrap"><div class="prog-bar" id="progBar"></div></div>
+
+    <div class="list-label">Files</div>
+    <div class="file-list" id="fileList"></div>
+  </div>
+
+  <div id="dlSection" class="dl-wrap" hidden>
+    <button class="btn-dl" id="dlBtn" onclick="triggerDownload()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      Download Renamed ZIP
+    </button>
+  </div>
+
+</div>
+
+<script>
+// PDF.js worker: blob wrapper allows importScripts in sandboxed context
+(function () {
+  const src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  try {
+    const blob = new Blob([`importScripts('${src}');`], { type: 'application/javascript' });
+    pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
+  } catch (_) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = src;
+  }
+})();
+
+let resultZip = null;
+
+// Drop / input wiring
+const dz = document.getElementById('dropZone');
+const fi = document.getElementById('fileInput');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) start(f); });
+fi.addEventListener('change', e => { if (e.target.files[0]) start(e.target.files[0]); });
+
+async function extractScholarId(ab) {
+  try {
+    const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+    const page = await pdf.getPage(1);
+    const content = await page.getTextContent();
+    const text = content.items.map(i => i.str).join(' ');
+    // e.g. "Scholar No. : 3603/2020"
+    const m = text.match(/Scholar\s*No\.?\s*:?\s*(\d+)\s*\/\s*(\d{4})/i);
+    return m ? `${m[1]}_${m[2]}` : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function start(file) {
+  if (!file.name.toLowerCase().endsWith('.zip')) return;
+
+  resultZip = new JSZip();
+  document.getElementById('progCard').hidden = false;
+  document.getElementById('dlSection').hidden = true;
+  document.getElementById('fileList').innerHTML = '';
+
+  let total = 0, ok = 0, err = 0;
+
+  const zip = await JSZip.loadAsync(file);
+
+  const pdfs = [];
+  zip.forEach((path, entry) => {
+    if (!entry.dir && path.toLowerCase().endsWith('.pdf')) pdfs.push({ path, entry });
+  });
+
+  total = pdfs.length;
+  document.getElementById('statTotal').textContent = total;
+
+  for (let i = 0; i < pdfs.length; i++) {
+    const { path, entry } = pdfs[i];
+    const name = path.split('/').pop();
+    const dir  = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
+
+    const row = addRow(name, 'row-spin', '…');
+
+    let ab;
+    try { ab = await entry.async('arraybuffer'); } catch (_) { ab = null; }
+
+    if (!ab) {
+      updateRow(row, 'row-err', 'read error');
+      err++;
+    } else {
+      const sid = await extractScholarId(ab);
+      if (sid) {
+        const newName = sid + '.pdf';
+        resultZip.file(dir + newName, ab);
+        updateRow(row, 'row-ok', newName);
+        ok++;
+      } else {
+        // keep original filename unchanged in output
+        resultZip.file(path, ab);
+        updateRow(row, 'row-err', 'no scholar ID');
+        err++;
+      }
+    }
+
+    document.getElementById('statOk').textContent = ok;
+    document.getElementById('statErr').textContent = err;
+    document.getElementById('progBar').style.width = ((i + 1) / total * 100).toFixed(1) + '%';
+  }
+
+  document.getElementById('dlSection').hidden = false;
+}
+
+function addRow(oldName, cls, newName) {
+  const list = document.getElementById('fileList');
+  const row = document.createElement('div');
+  row.className = 'file-row ' + cls;
+  row.innerHTML =
+    `<span class="dot"></span>` +
+    `<span class="row-old" title="${oldName}">${oldName}</span>` +
+    `<span class="row-arr">→</span>` +
+    `<span class="row-new" title="${newName}">${newName}</span>`;
+  list.appendChild(row);
+  row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  return row;
+}
+
+function updateRow(row, cls, newName) {
+  row.className = 'file-row ' + cls;
+  row.querySelector('.row-new').textContent = newName;
+  row.querySelector('.row-new').title = newName;
+}
+
+const DL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+const SPIN_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="width:18px;height:18px;animation:spin 1s linear infinite"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`;
+
+// inject spin keyframe once
+const _ks = document.createElement('style');
+_ks.textContent = '@keyframes spin{to{transform:rotate(360deg)}}';
+document.head.appendChild(_ks);
+
+async function triggerDownload() {
+  if (!resultZip) return;
+  const btn = document.getElementById('dlBtn');
+  btn.disabled = true;
+  btn.innerHTML = SPIN_ICON + ' Generating…';
+
+  try {
+    const blob = await resultZip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+
+    const downloads = await window.claude?.use('downloads');
+    if (downloads) {
+      await downloads.save({ filename: 'renamed_report_cards.zip', data: blob });
+    } else {
+      // fallback for environments without the capability
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'renamed_report_cards.zip';
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 3000);
+    }
+  } catch (e) {
+    if (e?.code === 'host_unavailable') {
+      btn.innerHTML = DL_ICON + ' Unavailable — open in browser';
+      btn.disabled = false;
+      return;
+    }
+    // declined or other — restore button silently
+  } finally {
+    if (!btn.innerHTML.includes('Unavailable')) {
+      btn.disabled = false;
+      btn.innerHTML = DL_ICON + ' Download Renamed ZIP';
+    }
+  }
+}
+</script>
