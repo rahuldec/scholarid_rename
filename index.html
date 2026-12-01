@@ -212,13 +212,13 @@ h1 {
   border: none; border-radius: 11px;
   font-family: 'Space Grotesk', sans-serif;
   font-size: 15px; font-weight: 600;
-  cursor: pointer;
+  cursor: pointer; text-decoration: none;
   transition: background 0.15s, transform 0.1s;
 }
-.btn-dl:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-dl:hover { background: var(--accent-hover); color: #fff; }
 .btn-dl:active { transform: scale(0.98); }
-.btn-dl:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-dl svg { width: 18px; height: 18px; }
+.btn-dl[aria-disabled="true"] { opacity: 0.6; pointer-events: none; }
+.btn-dl svg { width: 18px; height: 18px; flex-shrink: 0; }
 </style>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -276,14 +276,14 @@ h1 {
   </div>
 
   <div id="dlSection" class="dl-wrap" hidden>
-    <button class="btn-dl" id="dlBtn" onclick="triggerDownload()">
+    <a class="btn-dl" id="dlLink" download="renamed_report_cards.zip" href="#">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
         <polyline points="7 10 12 15 17 10"/>
         <line x1="12" y1="15" x2="12" y2="3"/>
       </svg>
       Download Renamed ZIP
-    </button>
+    </a>
   </div>
 
 </div>
@@ -377,7 +377,23 @@ async function start(file) {
     document.getElementById('progBar').style.width = ((i + 1) / total * 100).toFixed(1) + '%';
   }
 
+  // Generate ZIP blob now, wire it to the anchor before showing the button
+  const dlLink = document.getElementById('dlLink');
+  dlLink.setAttribute('aria-disabled', 'true');
+  dlLink.innerHTML = SPIN_ICON + ' Preparing…';
   document.getElementById('dlSection').hidden = false;
+
+  resultZip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } })
+    .then(blob => {
+      const url = URL.createObjectURL(blob);
+      dlLink.href = url;
+      dlLink.removeAttribute('aria-disabled');
+      dlLink.innerHTML = DL_ICON + ' Download Renamed ZIP';
+    })
+    .catch(() => {
+      dlLink.innerHTML = DL_ICON + ' Download failed — try again';
+      dlLink.removeAttribute('aria-disabled');
+    });
 }
 
 function addRow(oldName, cls, newName) {
@@ -400,67 +416,11 @@ function updateRow(row, cls, newName) {
   row.querySelector('.row-new').title = newName;
 }
 
-const DL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
-const SPIN_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="width:18px;height:18px;animation:spin 1s linear infinite"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`;
+const DL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;flex-shrink:0"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+const SPIN_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="width:18px;height:18px;flex-shrink:0;animation:spin 1s linear infinite"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`;
 
 // inject spin keyframe once
 const _ks = document.createElement('style');
 _ks.textContent = '@keyframes spin{to{transform:rotate(360deg)}}';
 document.head.appendChild(_ks);
-
-async function triggerDownload() {
-  if (!resultZip) return;
-  const btn = document.getElementById('dlBtn');
-  btn.disabled = true;
-  btn.innerHTML = SPIN_ICON + ' Generating…';
-
-  let blob;
-  try {
-    blob = await resultZip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-  } catch (e) {
-    btn.disabled = false;
-    btn.innerHTML = DL_ICON + ' Download Renamed ZIP';
-    return;
-  }
-
-  // Try artifact downloads capability (works in artifact standalone viewer)
-  let saved = false;
-  try {
-    const downloads = await window.claude?.use?.('downloads');
-    if (downloads) {
-      await downloads.save({ filename: 'renamed_report_cards.zip', data: blob });
-      saved = true;
-    }
-  } catch (e) {
-    if (e?.code === 'declined') { saved = true; } // user declined — that's fine
-  }
-
-  // Fallback: blob URL anchor click (works in real browser / GitHub Pages)
-  if (!saved) {
-    try {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'renamed_report_cards.zip';
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 5000);
-      saved = true;
-    } catch (_) {}
-  }
-
-  // Last resort: show a persistent link the user can right-click → Save As
-  if (!saved) {
-    const url = URL.createObjectURL(blob);
-    btn.innerHTML = DL_ICON + ' Right-click here → Save link as…';
-    btn.disabled = false;
-    btn.onclick = null;
-    btn.addEventListener('click', () => window.open(url), { once: true });
-    return;
-  }
-
-  btn.disabled = false;
-  btn.innerHTML = DL_ICON + ' Download Renamed ZIP';
-}
 </script>
