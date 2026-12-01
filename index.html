@@ -414,32 +414,53 @@ async function triggerDownload() {
   btn.disabled = true;
   btn.innerHTML = SPIN_ICON + ' Generating…';
 
+  let blob;
   try {
-    const blob = await resultZip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    blob = await resultZip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+  } catch (e) {
+    btn.disabled = false;
+    btn.innerHTML = DL_ICON + ' Download Renamed ZIP';
+    return;
+  }
 
-    const downloads = await window.claude?.use('downloads');
+  // Try artifact downloads capability (works in artifact standalone viewer)
+  let saved = false;
+  try {
+    const downloads = await window.claude?.use?.('downloads');
     if (downloads) {
       await downloads.save({ filename: 'renamed_report_cards.zip', data: blob });
-    } else {
-      // fallback for environments without the capability
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = 'renamed_report_cards.zip';
-      document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 3000);
+      saved = true;
     }
   } catch (e) {
-    if (e?.code === 'host_unavailable') {
-      btn.innerHTML = DL_ICON + ' Unavailable — open in browser';
-      btn.disabled = false;
-      return;
-    }
-    // declined or other — restore button silently
-  } finally {
-    if (!btn.innerHTML.includes('Unavailable')) {
-      btn.disabled = false;
-      btn.innerHTML = DL_ICON + ' Download Renamed ZIP';
-    }
+    if (e?.code === 'declined') { saved = true; } // user declined — that's fine
   }
+
+  // Fallback: blob URL anchor click (works in real browser / GitHub Pages)
+  if (!saved) {
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'renamed_report_cards.zip';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 5000);
+      saved = true;
+    } catch (_) {}
+  }
+
+  // Last resort: show a persistent link the user can right-click → Save As
+  if (!saved) {
+    const url = URL.createObjectURL(blob);
+    btn.innerHTML = DL_ICON + ' Right-click here → Save link as…';
+    btn.disabled = false;
+    btn.onclick = null;
+    btn.addEventListener('click', () => window.open(url), { once: true });
+    return;
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = DL_ICON + ' Download Renamed ZIP';
 }
 </script>
