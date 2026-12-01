@@ -312,7 +312,9 @@ fi.addEventListener('change', e => { if (e.target.files[0]) start(e.target.files
 
 async function extractScholarId(ab) {
   try {
-    const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+    // slice(0) makes a copy — PDF.js transfers the original to its worker,
+    // detaching it; the caller still needs the buffer to write to the ZIP
+    const pdf = await pdfjsLib.getDocument({ data: ab.slice(0) }).promise;
     const page = await pdf.getPage(1);
     const content = await page.getTextContent();
     const text = content.items.map(i => i.str).join(' ');
